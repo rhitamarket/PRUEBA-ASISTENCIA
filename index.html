@@ -100,7 +100,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <form id="attendanceForm">
+                <form id="attendanceForm" onsubmit="event.preventDefault(); saveEvent();">
                     <input type="hidden" id="editId">
                     <div class="mb-2">
                         <label class="form-label small">Nombre Trabajador</label>
@@ -205,7 +205,6 @@
             locale: 'es',
             firstDay: 1,
             height: '100%',
-            // Volvemos al orden alfabético estándar para bloques continuos
             eventOrder: "title", 
             headerToolbar: { 
                 left: 'prev,next today', 
@@ -235,9 +234,7 @@
             return mS && mC;
         });
 
-        // Lógica de Bloques: Solo un evento por rango de fechas
         const calendarEvents = filtered.map(e => {
-            // Para que el bloque llegue hasta el final del día, sumamos un día a la fecha fin en FullCalendar
             let endF = new Date((e.realEnd || e.start) + 'T00:00:00');
             endF.setDate(endF.getDate() + 1);
 
@@ -301,17 +298,32 @@
     function saveEvent() {
         const id = document.getElementById('editId').value;
         const type = document.getElementById('regType').value;
+        
+        // Validación básica antes de enviar
+        const workerName = document.getElementById('workerName').value.trim();
+        const startDate = document.getElementById('startDate').value;
+        if(!workerName || !startDate) return;
+
         const data = {
-            pureName: document.getElementById('workerName').value,
-            start: document.getElementById('startDate').value,
-            realEnd: (type === 'cat-retiro') ? document.getElementById('startDate').value : (document.getElementById('endDate').value || document.getElementById('startDate').value),
+            pureName: workerName,
+            start: startDate,
+            realEnd: (type === 'cat-retiro') ? startDate : (document.getElementById('endDate').value || startDate),
             rawType: type,
             exitTime: (type === 'cat-retiro') ? document.getElementById('exitTime').value : '',
             distintivo: (type === 'cat-vacaciones') ? document.getElementById('vacDistintivo').value : '',
             comment: document.getElementById('comments').value
         };
-        if (id) db.child(id).update(data); else db.push(data);
-        bootstrap.Modal.getInstance(document.getElementById('eventModal')).hide();
+
+        if (id) {
+            db.child(id).update(data);
+        } else {
+            // CORRECCIÓN AQUÍ: Se pasa el objeto 'data' dentro de push()
+            db.push(data); 
+        }
+        
+        const modalEl = document.getElementById('eventModal');
+        const modalInstance = bootstrap.Modal.getInstance(modalEl);
+        if(modalInstance) modalInstance.hide();
     }
 
     function deleteEvent() {
@@ -353,7 +365,6 @@
     // ==========================================
     function openDayQueryModal() {
         forceCloseSidebar();
-        // Por defecto colocamos la fecha actual en formato YYYY-MM-DD local
         const today = new Date();
         const yyyy = today.getFullYear();
         const mm = String(today.getMonth() + 1).padStart(2, '0');
@@ -376,7 +387,6 @@
 
         const targetDate = new Date(targetDateStr + 'T00:00:00');
 
-        // Filtramos qué registros coinciden con la fecha seleccionada
         const matches = events.filter(e => {
             const start = new Date(e.start + 'T00:00:00');
             const end = new Date((e.realEnd || e.start) + 'T00:00:00');
@@ -388,7 +398,6 @@
             return;
         }
 
-        // Mapeo de nombres descriptivos de los tipos para mostrar en la lista
         const typeLabels = {
             'cat-vacaciones': 'Vacaciones / Permiso',
             'cat-licencia': 'Licencia Médica',
@@ -419,7 +428,6 @@
                 <span class="badge ${badgeColor} text-white">${label}</span>
             `;
             
-            // Si hacen clic en el empleado en la lista del día, se abre su modal de edición original
             item.onclick = () => {
                 bootstrap.Modal.getInstance(document.getElementById('dayQueryModal')).hide();
                 openEditModalById(ev.id);
